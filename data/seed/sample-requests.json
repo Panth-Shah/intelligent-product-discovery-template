@@ -1,0 +1,89 @@
+{
+  "description": "Sample chat request payloads for testing the Product Discovery Chat API",
+  "requests": [
+    {
+      "name": "Basic laptop search with budget",
+      "method": "POST",
+      "url": "/api/chat",
+      "body": {
+        "userId": "u123",
+        "tenantId": "contoso",
+        "message": "Show me lightweight 14-inch laptops under $1200",
+        "channel": "web"
+      }
+    },
+    {
+      "name": "Headphone recommendation for existing user",
+      "method": "POST",
+      "url": "/api/chat",
+      "body": {
+        "userId": "u456",
+        "tenantId": "contoso",
+        "message": "I need noise cancelling headphones for my commute, preferably wireless",
+        "channel": "web"
+      }
+    },
+    {
+      "name": "Professional monitor search",
+      "method": "POST",
+      "url": "/api/chat",
+      "body": {
+        "userId": "u789",
+        "tenantId": "contoso",
+        "message": "Find me a professional monitor with USB-C and at least QHD resolution",
+        "channel": "web"
+      }
+    },
+    {
+      "name": "Tablet search for new user",
+      "method": "POST",
+      "url": "/api/chat",
+      "body": {
+        "userId": "u-new-001",
+        "tenantId": "contoso",
+        "message": "What are the best tablets under $700 for drawing and note-taking?",
+        "channel": "web"
+      }
+    },
+    {
+      "name": "Ambiguous query (should trigger clarification)",
+      "method": "POST",
+      "url": "/api/chat",
+      "body": {
+        "userId": "u123",
+        "tenantId": "contoso",
+        "message": "I need something for work",
+        "channel": "web"
+      }
+    },
+    {
+      "name": "Resume existing session",
+      "method": "POST",
+      "url": "/api/chat",
+      "body": {
+        "userId": "u123",
+        "tenantId": "contoso",
+        "sessionId": "s789",
+        "message": "Show me more options similar to the Lenovo but cheaper",
+        "channel": "web"
+      }
+    },
+    {
+      "name": "Brand-specific search",
+      "method": "POST",
+      "url": "/api/chat",
+      "body": {
+        "userId": "u456",
+        "tenantId": "contoso",
+        "message": "Show me Sony headphones under $400",
+        "channel": "web"
+      }
+    },
+    {
+      "name": "Seed data endpoint",
+      "method": "POST",
+      "url": "/api/seed",
+      "body": {}
+    }
+  ]
+}

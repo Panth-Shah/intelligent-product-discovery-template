@@ -1,0 +1,6 @@
+@ProductDiscovery.McpServer_HostAddress = http://localhost:5200
+
+GET {{ProductDiscovery.McpServer_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

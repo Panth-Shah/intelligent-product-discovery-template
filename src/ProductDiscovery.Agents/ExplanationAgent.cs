@@ -1,0 +1,117 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.SemanticKernel;
+using ProductDiscovery.Contracts.Workflow;
+
+namespace ProductDiscovery.Agents;
+
+public sealed class ExplanationAgent
+{
+    private readonly Kernel _kernel;
+    private readonly ILogger<ExplanationAgent> _logger;
+
+    private static readonly Dictionary<string, string> ReasonCodeDescriptions = new()
+    {
+        ["BRAND_PREFERENCE"] = "matches your preferred brand",
+        ["PRICE_MATCH"] = "within your budget",
+        ["HIGH_RATING"] = "highly rated by customers",
+        ["FAST_SHIPPING"] = "available with fast shipping",
+        ["IN_STOCK"] = "currently in stock",
+        ["PREF_LIGHTWEIGHT"] = "lightweight design",
+        ["PREF_PORTABLE"] = "highly portable",
+        ["PREF_PREMIUM"] = "premium build quality",
+        ["PREF_GAMING"] = "optimized for gaming",
+        ["PREF_PROFESSIONAL"] = "suited for professional use",
+        ["PREF_COMPACT"] = "compact form factor",
+        ["PREF_FAST"] = "high performance",
+        ["PREF_QUIET"] = "quiet operation",
+        ["PREF_DURABLE"] = "durable construction",
+        ["PREF_BUDGET"] = "budget-friendly option"
+    };
+
+    public ExplanationAgent(Kernel kernel, ILogger<ExplanationAgent> logger)
+    {
+        _kernel = kernel;
+        _logger = logger;
+    }
+
+    public async Task<RecommendationExplanationSet> ExplainAsync(RankedRecommendationSet ranked,
+        EnrichedSearchCriteria criteria, CancellationToken ct = default)
+    {
+        _logger.LogInformation("Generating explanations for {Count} products", ranked.Products.Count);
+
+        var explanations = new List<ProductExplanation>();
+
+        foreach (var product in ranked.Products)
+        {
+            var explanation = await GenerateExplanationAsync(product, criteria, ct);
+            explanations.Add(explanation);
+        }
+
+        return new RecommendationExplanationSet { Explanations = explanations };
+    }
+
+    private async Task<ProductExplanation> GenerateExplanationAsync(RankedProduct product,
+        EnrichedSearchCriteria criteria, CancellationToken ct)
+    {
+        var reasonDescriptions = product.ReasonCodes
+            .Where(code => ReasonCodeDescriptions.ContainsKey(code))
+            .Select(code => ReasonCodeDescriptions[code])
+            .ToList();
+
+        string explanationText;
+
+        if (_kernel.GetAllServices<Microsoft.SemanticKernel.ChatCompletion.IChatCompletionService>().Any())
+        {
+            try
+            {
+                var prompt = $"""
+                    Write a concise 1-2 sentence product recommendation explanation.
+                    Product: {product.Title} by {product.Brand} at ${product.Price}
+                    Reason codes: {string.Join(", ", reasonDescriptions)}
+                    Rating: {product.Rating}/5
+                    Only cite facts from the provided data. Do not make claims not supported by the data.
+                    """;
+                var result = await _kernel.InvokePromptAsync(prompt, cancellationToken: ct);
+                explanationText = result.GetValue<string>() ?? BuildRuleBasedExplanation(product, reasonDescriptions);
+            }
+            catch
+            {
+                explanationText = BuildRuleBasedExplanation(product, reasonDescriptions);
+            }
+        }
+        else
+        {
+            explanationText = BuildRuleBasedExplanation(product, reasonDescriptions);
+        }
+
+        return new ProductExplanation
+        {
+            ProductId = product.ProductId,
+            Explanation = explanationText,
+            MatchedPreferences = criteria.PreferenceBoosts.Select(b => b.Name).ToList(),
+            HighlightedAttributes = product.ReasonCodes,
+            ReasonCodes = product.ReasonCodes
+        };
+    }
+
+    private static string BuildRuleBasedExplanation(RankedProduct product, List<string> reasons)
+    {
+        var parts = new List<string> { $"**{product.Title}**" };
+
+        if (product.Brand != null)
+            parts.Add($"by {product.Brand}");
+
+        parts.Add($"at ${product.Price}");
+
+        if (reasons.Count > 0)
+        {
+            parts.Add("—");
+            parts.Add(string.Join(", ", reasons));
+        }
+
+        if (product.Rating.HasValue)
+            parts.Add($"(rated {product.Rating:F1}/5)");
+
+        return string.Join(" ", parts) + ".";
+    }
+}

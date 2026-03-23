@@ -1,0 +1,71 @@
+[
+  {
+    "id": "contoso:u123",
+    "tenantId": "contoso",
+    "userId": "u123",
+    "profileVersion": 7,
+    "explicitPreferences": {
+      "brands": ["Lenovo", "Dell"],
+      "maxBudget": 1500,
+      "preferredScreenSizes": ["13-inch", "14-inch"]
+    },
+    "inferredPreferences": [
+      { "name": "lightweight", "weight": 0.84, "confidence": 0.88, "source": "conversation_summary" },
+      { "name": "portable", "weight": 0.72, "confidence": 0.80, "source": "conversation_summary" }
+    ],
+    "dislikedAttributes": [
+      { "name": "gaming_style", "confidence": 0.91 }
+    ],
+    "preferredCategories": ["laptops", "tablets"],
+    "priceSensitivity": "midrange",
+    "shippingPreferences": { "maxDeliveryDays": 3 },
+    "lastInteractionAt": "2026-03-22T18:40:00Z",
+    "createdAt": "2026-03-20T10:00:00Z",
+    "updatedAt": "2026-03-22T18:40:00Z"
+  },
+  {
+    "id": "contoso:u456",
+    "tenantId": "contoso",
+    "userId": "u456",
+    "profileVersion": 3,
+    "explicitPreferences": {
+      "brands": ["Apple", "Sony"],
+      "maxBudget": 800,
+      "preferredScreenSizes": ["10-inch", "11-inch"]
+    },
+    "inferredPreferences": [
+      { "name": "premium", "weight": 0.75, "confidence": 0.82, "source": "purchase_history" },
+      { "name": "quiet", "weight": 0.68, "confidence": 0.74, "source": "conversation_summary" }
+    ],
+    "dislikedAttributes": [],
+    "preferredCategories": ["headphones", "tablets"],
+    "priceSensitivity": "budget",
+    "shippingPreferences": { "maxDeliveryDays": 5 },
+    "lastInteractionAt": "2026-03-21T14:20:00Z",
+    "createdAt": "2026-03-15T08:00:00Z",
+    "updatedAt": "2026-03-21T14:20:00Z"
+  },
+  {
+    "id": "contoso:u789",
+    "tenantId": "contoso",
+    "userId": "u789",
+    "profileVersion": 1,
+    "explicitPreferences": {
+      "brands": ["Samsung", "Dell"],
+      "maxBudget": 2000,
+      "preferredScreenSizes": ["15-inch", "27-inch"]
+    },
+    "inferredPreferences": [
+      { "name": "professional", "weight": 0.90, "confidence": 0.92, "source": "conversation_summary" }
+    ],
+    "dislikedAttributes": [
+      { "name": "budget", "confidence": 0.85 }
+    ],
+    "preferredCategories": ["laptops", "monitors"],
+    "priceSensitivity": "premium",
+    "shippingPreferences": { "maxDeliveryDays": 2 },
+    "lastInteractionAt": "2026-03-22T09:15:00Z",
+    "createdAt": "2026-03-18T11:30:00Z",
+    "updatedAt": "2026-03-22T09:15:00Z"
+  }
+]

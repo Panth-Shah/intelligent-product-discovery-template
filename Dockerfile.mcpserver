@@ -1,0 +1,21 @@
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS base
+WORKDIR /app
+EXPOSE 8080
+
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+WORKDIR /src
+COPY src/ProductDiscovery.Contracts/ProductDiscovery.Contracts.csproj src/ProductDiscovery.Contracts/
+COPY src/ProductDiscovery.Persistence/ProductDiscovery.Persistence.csproj src/ProductDiscovery.Persistence/
+COPY src/ProductDiscovery.Search/ProductDiscovery.Search.csproj src/ProductDiscovery.Search/
+COPY src/ProductDiscovery.McpServer/ProductDiscovery.McpServer.csproj src/ProductDiscovery.McpServer/
+RUN dotnet restore src/ProductDiscovery.McpServer/ProductDiscovery.McpServer.csproj
+
+COPY src/ src/
+WORKDIR /src/src/ProductDiscovery.McpServer
+RUN dotnet publish -c Release -o /app/publish --no-restore
+
+FROM base AS final
+WORKDIR /app
+COPY --from=build /app/publish .
+ENV ASPNETCORE_URLS=http://+:8080
+ENTRYPOINT ["dotnet", "ProductDiscovery.McpServer.dll"]

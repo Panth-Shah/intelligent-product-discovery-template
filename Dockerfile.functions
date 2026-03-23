@@ -1,0 +1,17 @@
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+WORKDIR /src
+COPY src/ProductDiscovery.Contracts/ProductDiscovery.Contracts.csproj src/ProductDiscovery.Contracts/
+COPY src/ProductDiscovery.Persistence/ProductDiscovery.Persistence.csproj src/ProductDiscovery.Persistence/
+COPY src/ProductDiscovery.Search/ProductDiscovery.Search.csproj src/ProductDiscovery.Search/
+COPY src/ProductDiscovery.Agents/ProductDiscovery.Agents.csproj src/ProductDiscovery.Agents/
+COPY src/ProductDiscovery.Functions/ProductDiscovery.Functions.csproj src/ProductDiscovery.Functions/
+RUN dotnet restore src/ProductDiscovery.Functions/ProductDiscovery.Functions.csproj
+
+COPY src/ src/
+WORKDIR /src/src/ProductDiscovery.Functions
+RUN dotnet publish -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated8.0 AS final
+WORKDIR /home/site/wwwroot
+COPY --from=build /app/publish .
+COPY data/seed/ /home/site/wwwroot/data/seed/

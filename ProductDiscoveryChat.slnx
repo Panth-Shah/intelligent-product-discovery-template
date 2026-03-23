@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ProductDiscovery.Agents/ProductDiscovery.Agents.csproj" />
+    <Project Path="src/ProductDiscovery.Contracts/ProductDiscovery.Contracts.csproj" />
+    <Project Path="src/ProductDiscovery.Functions/ProductDiscovery.Functions.csproj" />
+    <Project Path="src/ProductDiscovery.McpServer/ProductDiscovery.McpServer.csproj" />
+    <Project Path="src/ProductDiscovery.Persistence/ProductDiscovery.Persistence.csproj" />
+    <Project Path="src/ProductDiscovery.Search/ProductDiscovery.Search.csproj" />
+  </Folder>
+</Solution>

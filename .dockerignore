@@ -1,0 +1,10 @@
+**/.git
+**/.vs
+**/bin
+**/obj
+**/node_modules
+**/.env
+**/local.settings.json
+**/Codex
+**/*.md
+!README.md
