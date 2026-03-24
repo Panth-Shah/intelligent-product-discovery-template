@@ -6,15 +6,23 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddCosmosDbPersistence();
 builder.Services.AddSearchProviders();
 builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddMcpServer()
+    .WithHttpTransport()
+    .WithToolsFromAssembly();
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy =>
+    {
+        policy.AllowAnyOrigin()
+            .AllowAnyHeader()
+            .AllowAnyMethod();
+    });
+});
 
 var app = builder.Build();
 
+app.UseCors();
 app.MapGet("/health", () => Results.Ok(new { status = "healthy", timestamp = DateTimeOffset.UtcNow }));
-
-ProductDiscovery.McpServer.Tools.SessionMemoryTools.MapEndpoints(app);
-ProductDiscovery.McpServer.Tools.UserProfileTools.MapEndpoints(app);
-ProductDiscovery.McpServer.Tools.SearchTools.MapEndpoints(app);
-ProductDiscovery.McpServer.Tools.ProductCatalogTools.MapEndpoints(app);
-ProductDiscovery.McpServer.Tools.RankingPolicyTools.MapEndpoints(app);
+app.MapMcp("/api/mcp");
 
 app.Run();

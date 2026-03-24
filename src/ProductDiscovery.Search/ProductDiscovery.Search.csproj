@@ -13,7 +13,7 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.2" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\ProductDiscovery.Contracts\ProductDiscovery.Contracts.csproj" />
-    <ProjectReference Include="..\ProductDiscovery.Persistence\ProductDiscovery.Persistence.csproj" />
+    <ProjectReference Include="..\ProductDiscovery.Contracts\ProductDiscovery.Contracts.csproj" SkipGetTargetFrameworkProperties="true" />
+    <ProjectReference Include="..\ProductDiscovery.Persistence\ProductDiscovery.Persistence.csproj" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
 </Project>

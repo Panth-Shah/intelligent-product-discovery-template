@@ -1,6 +1,7 @@
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Logging;
 using ProductDiscovery.Contracts.Models;
+using ProductDiscovery.Contracts.Workflow;
 
 namespace ProductDiscovery.Persistence.Repositories;
 
@@ -39,6 +40,20 @@ public sealed class WorkflowExecutionRepository
         return wf;
     }
 
+    public async Task<WorkflowExecution?> GetAsync(string workflowInstanceId, CancellationToken ct = default)
+    {
+        try
+        {
+            var response = await _container.ReadItemAsync<WorkflowExecution>(
+                workflowInstanceId, new PartitionKey(workflowInstanceId), cancellationToken: ct);
+            return response.Resource;
+        }
+        catch (CosmosException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
     public async Task UpdateStageAsync(string workflowInstanceId, string stage, string status,
         long durationMs, CancellationToken ct = default)
     {
@@ -64,6 +79,7 @@ public sealed class WorkflowExecutionRepository
     }
 
     public async Task CompleteAsync(string workflowInstanceId, string? providerUsed = null,
+        ChatResponsePayload? output = null,
         CancellationToken ct = default)
     {
         try
@@ -76,6 +92,7 @@ public sealed class WorkflowExecutionRepository
             wf.CompletedAt = DateTimeOffset.UtcNow;
             wf.UpdatedAt = DateTimeOffset.UtcNow;
             if (providerUsed != null) wf.ProviderUsed = providerUsed;
+            wf.Output = output;
 
             await _container.UpsertItemAsync(wf, new PartitionKey(workflowInstanceId), cancellationToken: ct);
             _logger.LogInformation("Completed workflow {WorkflowId}", workflowInstanceId);
@@ -83,6 +100,32 @@ public sealed class WorkflowExecutionRepository
         catch (CosmosException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
             _logger.LogWarning("Workflow {WorkflowId} not found for completion", workflowInstanceId);
+        }
+    }
+
+    public async Task FailAsync(string workflowInstanceId, string code, string message,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            var response = await _container.ReadItemAsync<WorkflowExecution>(
+                workflowInstanceId, new PartitionKey(workflowInstanceId), cancellationToken: ct);
+            var wf = response.Resource;
+
+            wf.Status = "failed";
+            wf.UpdatedAt = DateTimeOffset.UtcNow;
+            wf.Error = new WorkflowError
+            {
+                Code = code,
+                Message = message,
+                Stage = wf.CurrentStage
+            };
+
+            await _container.UpsertItemAsync(wf, new PartitionKey(workflowInstanceId), cancellationToken: ct);
+        }
+        catch (CosmosException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            _logger.LogWarning("Workflow {WorkflowId} not found for failure handling", workflowInstanceId);
         }
     }
 }

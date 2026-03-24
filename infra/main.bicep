@@ -6,9 +6,12 @@ param baseName string = 'proddisc'
 @description('Azure region for deployment')
 param location string = resourceGroup().location
 
-@description('OpenAI API key (optional, leave empty for rule-based agents)')
+@description('Azure OpenAI API key (optional, leave empty for managed identity / Azure CLI auth)')
 @secure()
 param openAiApiKey string = ''
+
+@description('Azure OpenAI endpoint (optional, leave empty to use deterministic fallbacks)')
+param azureOpenAiEndpoint string = ''
 
 @description('Search provider to use: CosmosDb or AzureAISearch')
 @allowed(['CosmosDb', 'AzureAISearch'])
@@ -64,6 +67,7 @@ module functionApp 'modules/functionapp.bicep' = {
     cosmosConnectionString: cosmosDb.outputs.connectionString
     searchProvider: searchProvider
     openAiApiKey: openAiApiKey
+    azureOpenAiEndpoint: azureOpenAiEndpoint
   }
 }
 

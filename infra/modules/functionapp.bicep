@@ -24,9 +24,12 @@ param cosmosConnectionString string
 @description('Search provider')
 param searchProvider string
 
-@description('OpenAI API key')
+@description('Azure OpenAI API key')
 @secure()
 param openAiApiKey string
+
+@description('Azure OpenAI endpoint')
+param azureOpenAiEndpoint string = ''
 
 resource appServicePlan 'Microsoft.Web/serverfarms@2023-12-01' = {
   name: appServicePlanName
@@ -56,8 +59,10 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'CosmosDb__ConnectionString', value: cosmosConnectionString }
         { name: 'CosmosDb__DatabaseName', value: 'ProductDiscoveryChat' }
         { name: 'Search__Provider', value: searchProvider }
-        { name: 'OpenAI__ApiKey', value: openAiApiKey }
-        { name: 'OpenAI__Model', value: 'gpt-4o-mini' }
+        { name: 'AzureOpenAI__ApiKey', value: openAiApiKey }
+        { name: 'AzureOpenAI__Endpoint', value: azureOpenAiEndpoint }
+        { name: 'AzureOpenAI__DeploymentName', value: 'gpt-4o-mini' }
+        { name: 'AzureOpenAI__CredentialMode', value: empty(openAiApiKey) ? 'DefaultAzureCredential' : 'ApiKey' }
       ]
     }
     httpsOnly: true

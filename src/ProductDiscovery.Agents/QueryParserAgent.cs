@@ -1,19 +1,19 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
-using Microsoft.SemanticKernel;
+using OpenAI.Chat;
 using ProductDiscovery.Contracts.Workflow;
 
 namespace ProductDiscovery.Agents;
 
 public sealed class QueryParserAgent
 {
-    private readonly Kernel _kernel;
+    private readonly IProductDiscoveryAgentFactory _agentFactory;
     private readonly ILogger<QueryParserAgent> _logger;
 
-    public QueryParserAgent(Kernel kernel, ILogger<QueryParserAgent> logger)
+    public QueryParserAgent(IProductDiscoveryAgentFactory agentFactory, ILogger<QueryParserAgent> logger)
     {
-        _kernel = kernel;
+        _agentFactory = agentFactory;
         _logger = logger;
     }
 
@@ -22,7 +22,7 @@ public sealed class QueryParserAgent
     {
         _logger.LogInformation("Parsing query: {Message}", userMessage);
 
-        if (_kernel.GetAllServices<Microsoft.SemanticKernel.ChatCompletion.IChatCompletionService>().Any())
+        if (_agentFactory.IsConfigured)
         {
             return await ParseWithLlmAsync(userMessage, context, ct);
         }
@@ -35,19 +35,44 @@ public sealed class QueryParserAgent
     {
         var prompt = $"""
             Analyze this product search query and extract structured intent.
-            Return JSON with: categoryIntent, hardConstraints (maxPrice, brand, etc.), 
-            softPreferences (list of strings), semanticQueryText, keywords, confidence (0-1).
-            
+            Return only JSON with these fields:
+            - categoryIntent: string or null
+            - hardConstraints: object
+            - softPreferences: string[]
+            - semanticQueryText: string
+            - keywords: string[]
+            - confidence: number from 0 to 1
+            - ambiguityNote: string or null
+            - needsClarification: boolean
+
             Recent context: {JsonSerializer.Serialize(context.RecentMessages.TakeLast(3).Select(m => m.Content))}
-            
+
             User query: {userMessage}
             """;
 
         try
         {
-            var result = await _kernel!.InvokePromptAsync(prompt, cancellationToken: ct);
-            var text = result.GetValue<string>() ?? "";
-            return JsonSerializer.Deserialize<ParsedQuery>(text) ?? ParseWithRules(userMessage);
+            var agent = _agentFactory.TryCreateAgent(
+                name: "query-parser",
+                instructions: """
+                    You extract structured product-discovery intent.
+                    Return only valid JSON and never wrap it in markdown.
+                    If the request is ambiguous, set needsClarification to true and include ambiguityNote.
+                    """);
+
+            if (agent is null)
+            {
+                return ParseWithRules(userMessage);
+            }
+
+            var response = await agent.RunAsync([new UserChatMessage(prompt)], cancellationToken: ct);
+            var text = response.ToString() ?? string.Empty;
+            var parsed = JsonSerializer.Deserialize<ParsedQuery>(text, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            });
+
+            return parsed is null ? ParseWithRules(userMessage) : Normalize(parsed, userMessage);
         }
         catch (Exception ex)
         {
@@ -100,7 +125,9 @@ public sealed class QueryParserAgent
         foreach (var attr in softAttrs)
         {
             if (lower.Contains(attr))
+            {
                 query.SoftPreferences.Add(attr);
+            }
         }
 
         query.Keywords = lower.Split(' ', StringSplitOptions.RemoveEmptyEntries)
@@ -119,5 +146,23 @@ public sealed class QueryParserAgent
             query.CategoryIntent, query.HardConstraints.Count, query.Confidence);
 
         return query;
+    }
+
+    private static ParsedQuery Normalize(ParsedQuery parsed, string userMessage)
+    {
+        parsed.SemanticQueryText ??= userMessage;
+        parsed.HardConstraints ??= [];
+        parsed.SoftPreferences ??= [];
+        parsed.Keywords ??= [];
+
+        if (parsed.HardConstraints.TryGetValue("maxPrice", out var maxPrice) &&
+            maxPrice is JsonElement element &&
+            element.ValueKind == JsonValueKind.Number &&
+            element.TryGetDecimal(out var decimalValue))
+        {
+            parsed.HardConstraints["maxPrice"] = decimalValue;
+        }
+
+        return parsed;
     }
 }

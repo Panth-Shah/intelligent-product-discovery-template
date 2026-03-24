@@ -1,29 +1,33 @@
 using System.Text.Json;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
-using Microsoft.DurableTask.Client;
 using Microsoft.Extensions.Logging;
 using ProductDiscovery.Contracts.Workflow;
 using ProductDiscovery.Persistence;
 using ProductDiscovery.Persistence.Repositories;
+using ProductDiscovery.Workflow;
 
 namespace ProductDiscovery.Functions;
 
 public sealed class ChatHttpTrigger
 {
     private readonly WorkflowExecutionRepository _workflowRepo;
+    private readonly IProductDiscoveryWorkflowDispatcher _dispatcher;
     private readonly ILogger<ChatHttpTrigger> _logger;
 
-    public ChatHttpTrigger(WorkflowExecutionRepository workflowRepo, ILogger<ChatHttpTrigger> logger)
+    public ChatHttpTrigger(
+        WorkflowExecutionRepository workflowRepo,
+        IProductDiscoveryWorkflowDispatcher dispatcher,
+        ILogger<ChatHttpTrigger> logger)
     {
         _workflowRepo = workflowRepo;
+        _dispatcher = dispatcher;
         _logger = logger;
     }
 
     [Function("ChatEntry")]
     public async Task<HttpResponseData> Run(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "chat")] HttpRequestData req,
-        [DurableClient] DurableTaskClient durableClient)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "chat")] HttpRequestData req)
     {
         var body = await req.ReadAsStringAsync();
         var request = JsonSerializer.Deserialize<ChatRequestPayload>(body!, new JsonSerializerOptions
@@ -49,30 +53,22 @@ public sealed class ChatHttpTrigger
         var workflow = await _workflowRepo.CreateAsync(
             request.TenantId, request.UserId, request.SessionId ?? "new", correlationId);
 
-        var input = new OrchestratorInput(request, workflow.WorkflowInstanceId);
-        var instanceId = await durableClient.ScheduleNewOrchestrationInstanceAsync(
-            nameof(ChatOrchestrator.RunChatWorkflow), input);
+        var handle = await _dispatcher.StartAsync(request, workflow.WorkflowInstanceId);
+        var completed = await Task.WhenAny(handle.Completion, Task.Delay(TimeSpan.FromSeconds(30)));
 
-        _logger.LogInformation("Started orchestration {InstanceId} for workflow {WorkflowId}",
-            instanceId, workflow.WorkflowInstanceId);
-
-        var metadata = await durableClient.WaitForInstanceCompletionAsync(
-            instanceId, cancellation: new CancellationTokenSource(TimeSpan.FromSeconds(30)).Token);
-
-        if (metadata?.IsCompleted == true)
+        if (completed == handle.Completion)
         {
-            var result = metadata.ReadOutputAs<ChatResponsePayload>();
             var okResponse = req.CreateResponse(System.Net.HttpStatusCode.OK);
-            await okResponse.WriteAsJsonAsync(result);
+            await okResponse.WriteAsJsonAsync(await handle.Completion);
             return okResponse;
         }
 
         var acceptedResponse = req.CreateResponse(System.Net.HttpStatusCode.Accepted);
         await acceptedResponse.WriteAsJsonAsync(new
         {
-            instanceId,
+            instanceId = workflow.WorkflowInstanceId,
             workflowInstanceId = workflow.WorkflowInstanceId,
-            statusQueryUrl = $"/api/chat/status/{instanceId}",
+            statusQueryUrl = $"/api/chat/status/{workflow.WorkflowInstanceId}",
             message = "Workflow is still processing. Poll the status URL."
         });
         return acceptedResponse;
@@ -81,12 +77,11 @@ public sealed class ChatHttpTrigger
     [Function("ChatStatus")]
     public async Task<HttpResponseData> GetStatus(
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "chat/status/{instanceId}")] HttpRequestData req,
-        [DurableClient] DurableTaskClient durableClient,
         string instanceId)
     {
-        var metadata = await durableClient.GetInstanceAsync(instanceId);
+        var workflow = await _workflowRepo.GetAsync(instanceId);
 
-        if (metadata is null)
+        if (workflow is null)
         {
             var notFound = req.CreateResponse(System.Net.HttpStatusCode.NotFound);
             await notFound.WriteAsJsonAsync(new { error = "Instance not found" });
@@ -96,11 +91,13 @@ public sealed class ChatHttpTrigger
         var response = req.CreateResponse(System.Net.HttpStatusCode.OK);
         await response.WriteAsJsonAsync(new
         {
-            instanceId = metadata.InstanceId,
-            status = metadata.RuntimeStatus.ToString(),
-            createdAt = metadata.CreatedAt,
-            lastUpdatedAt = metadata.LastUpdatedAt,
-            output = metadata.IsCompleted ? metadata.ReadOutputAs<ChatResponsePayload>() : null
+            instanceId = workflow.WorkflowInstanceId,
+            status = workflow.Status,
+            createdAt = workflow.StartedAt,
+            lastUpdatedAt = workflow.UpdatedAt,
+            currentStage = workflow.CurrentStage,
+            output = workflow.Status == "completed" ? workflow.Output : null,
+            error = workflow.Error
         });
         return response;
     }
@@ -147,7 +144,10 @@ public sealed class ChatHttpTrigger
             if (users != null)
             {
                 foreach (var user in users)
+                {
                     await userProfileRepo.UpsertAsync(user);
+                }
+
                 _logger.LogInformation("Seeded {Count} user profiles", users.Count);
             }
         }

@@ -24,6 +24,9 @@ Thumbs.db
 ## Build
 publish/
 artifacts/
+*.log
+*.binlog
+.dotnet/
 
 ## Secrets
 .env

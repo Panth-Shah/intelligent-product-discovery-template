@@ -6,5 +6,9 @@
     <Project Path="src/ProductDiscovery.McpServer/ProductDiscovery.McpServer.csproj" />
     <Project Path="src/ProductDiscovery.Persistence/ProductDiscovery.Persistence.csproj" />
     <Project Path="src/ProductDiscovery.Search/ProductDiscovery.Search.csproj" />
+    <Project Path="src/ProductDiscovery.Workflow/ProductDiscovery.Workflow.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ProductDiscovery.Tests/ProductDiscovery.Tests.csproj" />
   </Folder>
 </Solution>

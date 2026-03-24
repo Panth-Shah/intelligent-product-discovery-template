@@ -1,88 +1,119 @@
+using System.ComponentModel;
+using ModelContextProtocol.Server;
+using ProductDiscovery.Contracts.Models;
 using ProductDiscovery.Persistence.Repositories;
 
 namespace ProductDiscovery.McpServer.Tools;
 
-public static class SessionMemoryTools
+[McpServerToolType]
+public sealed class SessionMemoryTools
 {
-    public static void MapEndpoints(WebApplication app)
+    private readonly SessionRepository _sessionRepo;
+    private readonly SessionMessageRepository _messageRepo;
+    private readonly SessionSummaryRepository _summaryRepo;
+
+    public SessionMemoryTools(
+        SessionRepository sessionRepo,
+        SessionMessageRepository messageRepo,
+        SessionSummaryRepository summaryRepo)
     {
-        var group = app.MapGroup("/mcp/session-memory").WithTags("Session Memory MCP");
-
-        group.MapGet("/session/{sessionId}", async (string sessionId, string userId, SessionRepository repo) =>
-        {
-            var session = await repo.GetAsync(userId, sessionId);
-            return session is null ? Results.NotFound() : Results.Ok(session);
-        });
-
-        group.MapGet("/session/{sessionId}/messages", async (string sessionId, int? limit,
-            SessionMessageRepository repo) =>
-        {
-            var messages = await repo.GetRecentAsync(sessionId, limit ?? 20);
-            return Results.Ok(messages);
-        });
-
-        group.MapPost("/session/{sessionId}/messages", async (string sessionId, AppendMessageRequest request,
-            SessionMessageRepository repo) =>
-        {
-            var msg = await repo.AppendAsync(
-                sessionId, request.TenantId, request.UserId,
-                request.Role, request.Content, request.WorkflowInstanceId,
-                request.Metadata);
-            return Results.Created($"/mcp/session-memory/session/{sessionId}/messages/{msg.MessageId}", msg);
-        });
-
-        group.MapGet("/session/{sessionId}/summary", async (string sessionId, SessionSummaryRepository repo) =>
-        {
-            var summary = await repo.GetLatestAsync(sessionId);
-            return summary is null ? Results.NotFound() : Results.Ok(summary);
-        });
-
-        group.MapPost("/session/{sessionId}/summary", async (string sessionId,
-            WriteSummaryRequest request, SessionSummaryRepository repo) =>
-        {
-            var summary = new Contracts.Models.SessionSummary
-            {
-                SummaryId = $"sum-{Guid.NewGuid():N}",
-                SessionId = sessionId,
-                TenantId = request.TenantId,
-                UserId = request.UserId,
-                SummaryVersion = request.SummaryVersion,
-                SummaryText = request.SummaryText,
-                CoveredMessageStart = request.CoveredMessageStart,
-                CoveredMessageEnd = request.CoveredMessageEnd
-            };
-            await repo.WriteSummaryAsync(summary);
-            return Results.Created($"/mcp/session-memory/session/{sessionId}/summary/{summary.SummaryId}", summary);
-        });
-
-        group.MapPatch("/session/{sessionId}/status", async (string sessionId, string userId,
-            UpdateStatusRequest request, SessionRepository repo) =>
-        {
-            var session = await repo.GetAsync(userId, sessionId);
-            if (session is null) return Results.NotFound();
-            session.Status = request.Status;
-            await repo.UpsertAsync(session);
-            return Results.Ok(session);
-        });
-
-        group.MapPatch("/session/{sessionId}/workflow", async (string sessionId, string userId,
-            LinkWorkflowRequest request, SessionRepository repo) =>
-        {
-            var session = await repo.GetAsync(userId, sessionId);
-            if (session is null) return Results.NotFound();
-            session.ActiveWorkflowInstanceId = request.WorkflowInstanceId;
-            await repo.UpsertAsync(session);
-            return Results.Ok(session);
-        });
+        _sessionRepo = sessionRepo;
+        _messageRepo = messageRepo;
+        _summaryRepo = summaryRepo;
     }
 
-    public record AppendMessageRequest(string TenantId, string UserId, string Role, string Content,
-        string? WorkflowInstanceId = null, Dictionary<string, string>? Metadata = null);
+    [McpServerTool, Description("Get a session by session ID and user ID.")]
+    public Task<Session?> GetSessionAsync(
+        [Description("The session ID.")] string sessionId,
+        [Description("The user ID that owns the session.")] string userId)
+    {
+        return _sessionRepo.GetAsync(userId, sessionId);
+    }
 
-    public record WriteSummaryRequest(string TenantId, string UserId, int SummaryVersion,
-        string SummaryText, int CoveredMessageStart, int CoveredMessageEnd);
+    [McpServerTool, Description("Get recent session messages.")]
+    public Task<List<SessionMessage>> GetRecentMessagesAsync(
+        [Description("The session ID.")] string sessionId,
+        [Description("Maximum number of messages to retrieve.")] int? limit = null)
+    {
+        return _messageRepo.GetRecentAsync(sessionId, limit ?? 20);
+    }
 
-    public record UpdateStatusRequest(string Status);
+    [McpServerTool, Description("Append a message to a session.")]
+    public Task<SessionMessage> AppendMessageAsync(
+        [Description("The session ID.")] string sessionId,
+        [Description("The tenant ID.")] string tenantId,
+        [Description("The user ID.")] string userId,
+        [Description("The message role.")] string role,
+        [Description("The message content.")] string content,
+        [Description("Optional workflow instance ID associated with the message.")] string? workflowInstanceId = null,
+        [Description("Optional metadata for the message.")] Dictionary<string, string>? metadata = null)
+    {
+        return _messageRepo.AppendAsync(sessionId, tenantId, userId, role, content, workflowInstanceId, metadata);
+    }
 
-    public record LinkWorkflowRequest(string WorkflowInstanceId);
+    [McpServerTool, Description("Get the latest summary for a session.")]
+    public Task<SessionSummary?> GetSummaryAsync(
+        [Description("The session ID.")] string sessionId)
+    {
+        return _summaryRepo.GetLatestAsync(sessionId);
+    }
+
+    [McpServerTool, Description("Write a new summary for a session.")]
+    public Task WriteSummaryAsync(
+        [Description("The session ID.")] string sessionId,
+        [Description("The tenant ID.")] string tenantId,
+        [Description("The user ID.")] string userId,
+        [Description("The summary version.")] int summaryVersion,
+        [Description("The summary text.")] string summaryText,
+        [Description("Covered start message sequence.")] int coveredMessageStart,
+        [Description("Covered end message sequence.")] int coveredMessageEnd)
+    {
+        var summary = new SessionSummary
+        {
+            SummaryId = $"sum-{Guid.NewGuid():N}",
+            SessionId = sessionId,
+            TenantId = tenantId,
+            UserId = userId,
+            SummaryVersion = summaryVersion,
+            SummaryText = summaryText,
+            CoveredMessageStart = coveredMessageStart,
+            CoveredMessageEnd = coveredMessageEnd
+        };
+
+        return _summaryRepo.WriteSummaryAsync(summary);
+    }
+
+    [McpServerTool, Description("Update the status of a session.")]
+    public async Task<Session?> UpdateSessionStatusAsync(
+        [Description("The session ID.")] string sessionId,
+        [Description("The user ID that owns the session.")] string userId,
+        [Description("The new status value.")] string status)
+    {
+        var session = await _sessionRepo.GetAsync(userId, sessionId);
+        if (session is null)
+        {
+            return null;
+        }
+
+        session.Status = status;
+        await _sessionRepo.UpsertAsync(session);
+        return session;
+    }
+
+    [McpServerTool, Description("Link a workflow instance ID to a session.")]
+    public async Task<Session?> LinkWorkflowAsync(
+        [Description("The session ID.")] string sessionId,
+        [Description("The user ID that owns the session.")] string userId,
+        [Description("The workflow instance ID.")] string workflowInstanceId)
+    {
+        var session = await _sessionRepo.GetAsync(userId, sessionId);
+        if (session is null)
+        {
+            return null;
+        }
+
+        session.ActiveWorkflowInstanceId = workflowInstanceId;
+        await _sessionRepo.UpsertAsync(session);
+        return session;
+    }
 }

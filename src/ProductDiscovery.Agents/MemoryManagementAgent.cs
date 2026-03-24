@@ -99,7 +99,7 @@ public sealed class MemoryManagementAgent
             await _auditRepo.CreateAsync(audit, ct);
         }
 
-        await _workflows.CompleteAsync(workflowInstanceId, providerUsed, ct);
+        await _workflows.CompleteAsync(workflowInstanceId, providerUsed, null, ct);
     }
 
     public async Task TriggerMemoryCompactionAsync(SessionContext context, CancellationToken ct = default)

@@ -1,65 +1,85 @@
+using System.ComponentModel;
+using ModelContextProtocol.Server;
 using ProductDiscovery.Contracts.Models;
 using ProductDiscovery.Persistence.Repositories;
 
 namespace ProductDiscovery.McpServer.Tools;
 
-public static class UserProfileTools
+[McpServerToolType]
+public sealed class UserProfileTools
 {
-    public static void MapEndpoints(WebApplication app)
+    private readonly UserProfileRepository _repo;
+
+    public UserProfileTools(UserProfileRepository repo)
     {
-        var group = app.MapGroup("/mcp/user-profile").WithTags("User Profile MCP");
+        _repo = repo;
+    }
 
-        group.MapGet("/{tenantId}/{userId}", async (string tenantId, string userId, UserProfileRepository repo) =>
+    [McpServerTool, Description("Get a user profile by tenant and user ID.")]
+    public Task<UserProfile?> GetProfileAsync(
+        [Description("The tenant ID.")] string tenantId,
+        [Description("The user ID.")] string userId)
+    {
+        return _repo.GetAsync(tenantId, userId);
+    }
+
+    [McpServerTool, Description("Replace explicit preferences for a user profile.")]
+    public async Task<UserProfile?> UpdateExplicitPreferencesAsync(
+        [Description("The tenant ID.")] string tenantId,
+        [Description("The user ID.")] string userId,
+        [Description("The explicit preferences object.")] ExplicitPreferences preferences)
+    {
+        var profile = await _repo.GetAsync(tenantId, userId);
+        if (profile is null)
         {
-            var profile = await repo.GetAsync(tenantId, userId);
-            return profile is null ? Results.NotFound() : Results.Ok(profile);
-        });
+            return null;
+        }
 
-        group.MapPut("/{tenantId}/{userId}/explicit-preferences", async (string tenantId, string userId,
-            ExplicitPreferences preferences, UserProfileRepository repo) =>
-        {
-            var profile = await repo.GetAsync(tenantId, userId);
-            if (profile is null) return Results.NotFound();
+        profile.ExplicitPreferences = preferences;
+        profile.ProfileVersion++;
+        return await _repo.UpsertAsync(profile);
+    }
 
-            profile.ExplicitPreferences = preferences;
-            profile.ProfileVersion++;
-            await repo.UpsertAsync(profile);
-            return Results.Ok(profile);
-        });
+    [McpServerTool, Description("Update inferred preferences for a user profile.")]
+    public Task UpdateInferredPreferencesAsync(
+        [Description("The tenant ID.")] string tenantId,
+        [Description("The user ID.")] string userId,
+        [Description("The inferred preferences to persist.")] List<InferredPreference> preferences)
+    {
+        return _repo.UpdatePreferencesAsync(tenantId, userId, preferences);
+    }
 
-        group.MapPut("/{tenantId}/{userId}/inferred-preferences", async (string tenantId, string userId,
-            UpdateInferredRequest request, UserProfileRepository repo) =>
-        {
-            await repo.UpdatePreferencesAsync(tenantId, userId, request.Preferences);
-            return Results.Ok();
-        });
-
-        group.MapGet("/{tenantId}/{userId}/preference-history", async (string tenantId, string userId,
-            UserProfileRepository repo) =>
-        {
-            var profile = await repo.GetAsync(tenantId, userId);
-            if (profile is null) return Results.NotFound();
-            return Results.Ok(new
+    [McpServerTool, Description("Get preference history for a user profile.")]
+    public async Task<object?> GetPreferenceHistoryAsync(
+        [Description("The tenant ID.")] string tenantId,
+        [Description("The user ID.")] string userId)
+    {
+        var profile = await _repo.GetAsync(tenantId, userId);
+        return profile is null
+            ? null
+            : new
             {
                 profile.ExplicitPreferences,
                 profile.InferredPreferences,
                 profile.DislikedAttributes,
                 profile.ProfileVersion
-            });
-        });
-
-        group.MapDelete("/{tenantId}/{userId}/inferred-preferences/{preferenceName}", async (
-            string tenantId, string userId, string preferenceName, UserProfileRepository repo) =>
-        {
-            var profile = await repo.GetAsync(tenantId, userId);
-            if (profile is null) return Results.NotFound();
-
-            profile.InferredPreferences?.RemoveAll(p => p.Name == preferenceName);
-            profile.ProfileVersion++;
-            await repo.UpsertAsync(profile);
-            return Results.Ok(profile);
-        });
+            };
     }
 
-    public record UpdateInferredRequest(List<InferredPreference> Preferences);
+    [McpServerTool, Description("Delete one inferred preference by name.")]
+    public async Task<UserProfile?> DeleteInferredPreferenceAsync(
+        [Description("The tenant ID.")] string tenantId,
+        [Description("The user ID.")] string userId,
+        [Description("The inferred preference name to remove.")] string preferenceName)
+    {
+        var profile = await _repo.GetAsync(tenantId, userId);
+        if (profile is null)
+        {
+            return null;
+        }
+
+        profile.InferredPreferences?.RemoveAll(p => p.Name == preferenceName);
+        profile.ProfileVersion++;
+        return await _repo.UpsertAsync(profile);
+    }
 }

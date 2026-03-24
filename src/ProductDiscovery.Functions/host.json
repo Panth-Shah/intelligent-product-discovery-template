@@ -11,17 +11,7 @@
     "logLevel": {
       "default": "Information",
       "Microsoft": "Warning",
-      "Worker": "Information",
-      "Host.Triggers.DurableTask": "Information"
-    }
-  },
-  "extensions": {
-    "durableTask": {
-      "storageProvider": {
-        "type": "AzureStorage"
-      },
-      "maxConcurrentActivityFunctions": 10,
-      "maxConcurrentOrchestratorFunctions": 5
+      "Worker": "Information"
     }
   }
 }

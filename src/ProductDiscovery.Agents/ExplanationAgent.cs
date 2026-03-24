@@ -1,12 +1,12 @@
 using Microsoft.Extensions.Logging;
-using Microsoft.SemanticKernel;
+using OpenAI.Chat;
 using ProductDiscovery.Contracts.Workflow;
 
 namespace ProductDiscovery.Agents;
 
 public sealed class ExplanationAgent
 {
-    private readonly Kernel _kernel;
+    private readonly IProductDiscoveryAgentFactory _agentFactory;
     private readonly ILogger<ExplanationAgent> _logger;
 
     private static readonly Dictionary<string, string> ReasonCodeDescriptions = new()
@@ -28,9 +28,9 @@ public sealed class ExplanationAgent
         ["PREF_BUDGET"] = "budget-friendly option"
     };
 
-    public ExplanationAgent(Kernel kernel, ILogger<ExplanationAgent> logger)
+    public ExplanationAgent(IProductDiscoveryAgentFactory agentFactory, ILogger<ExplanationAgent> logger)
     {
-        _kernel = kernel;
+        _agentFactory = agentFactory;
         _logger = logger;
     }
 
@@ -43,8 +43,7 @@ public sealed class ExplanationAgent
 
         foreach (var product in ranked.Products)
         {
-            var explanation = await GenerateExplanationAsync(product, criteria, ct);
-            explanations.Add(explanation);
+            explanations.Add(await GenerateExplanationAsync(product, criteria, ct));
         }
 
         return new RecommendationExplanationSet { Explanations = explanations };
@@ -60,28 +59,44 @@ public sealed class ExplanationAgent
 
         string explanationText;
 
-        if (_kernel.GetAllServices<Microsoft.SemanticKernel.ChatCompletion.IChatCompletionService>().Any())
+        if (_agentFactory.IsConfigured)
         {
             try
             {
-                var prompt = $"""
-                    Write a concise 1-2 sentence product recommendation explanation.
-                    Product: {product.Title} by {product.Brand} at ${product.Price}
-                    Reason codes: {string.Join(", ", reasonDescriptions)}
-                    Rating: {product.Rating}/5
-                    Only cite facts from the provided data. Do not make claims not supported by the data.
-                    """;
-                var result = await _kernel.InvokePromptAsync(prompt, cancellationToken: ct);
-                explanationText = result.GetValue<string>() ?? BuildRuleBasedExplanation(product, reasonDescriptions);
+                var agent = _agentFactory.TryCreateAgent(
+                    name: "explanation-writer",
+                    instructions: """
+                        You write concise grounded product explanations.
+                        Use only facts supplied in the prompt.
+                        Return plain text only.
+                        """);
+
+                if (agent is null)
+                {
+                    explanationText = BuildFallbackExplanation(product, reasonDescriptions, criteria);
+                }
+                else
+                {
+                    var prompt = $"""
+                        Write a concise 1-2 sentence product recommendation explanation.
+                        Product: {product.Title} by {product.Brand} at ${product.Price}
+                        Reason codes: {string.Join(", ", reasonDescriptions)}
+                        Rating: {product.Rating}/5
+                        Matched preferences: {string.Join(", ", criteria.PreferenceBoosts.Select(b => b.Name))}
+                        Only cite facts from the provided data. Do not make claims not supported by the data.
+                        """;
+                    var response = await agent.RunAsync([new UserChatMessage(prompt)], cancellationToken: ct);
+                    explanationText = response.ToString() ?? BuildFallbackExplanation(product, reasonDescriptions, criteria);
+                }
             }
             catch
             {
-                explanationText = BuildRuleBasedExplanation(product, reasonDescriptions);
+                explanationText = BuildFallbackExplanation(product, reasonDescriptions, criteria);
             }
         }
         else
         {
-            explanationText = BuildRuleBasedExplanation(product, reasonDescriptions);
+            explanationText = BuildFallbackExplanation(product, reasonDescriptions, criteria);
         }
 
         return new ProductExplanation
@@ -94,23 +109,39 @@ public sealed class ExplanationAgent
         };
     }
 
+    private static string BuildFallbackExplanation(RankedProduct product, List<string> reasons,
+        EnrichedSearchCriteria criteria)
+    {
+        var explanation = BuildRuleBasedExplanation(product, reasons);
+        if (criteria.PreferenceBoosts.Count == 0)
+        {
+            return explanation;
+        }
+
+        return explanation.TrimEnd('.') + $" Matched preferences: {string.Join(", ", criteria.PreferenceBoosts.Select(b => b.Name))}.";
+    }
+
     private static string BuildRuleBasedExplanation(RankedProduct product, List<string> reasons)
     {
         var parts = new List<string> { $"**{product.Title}**" };
 
         if (product.Brand != null)
+        {
             parts.Add($"by {product.Brand}");
+        }
 
         parts.Add($"at ${product.Price}");
 
         if (reasons.Count > 0)
         {
-            parts.Add("—");
+            parts.Add("-");
             parts.Add(string.Join(", ", reasons));
         }
 
         if (product.Rating.HasValue)
+        {
             parts.Add($"(rated {product.Rating:F1}/5)");
+        }
 
         return string.Join(" ", parts) + ".";
     }

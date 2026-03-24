@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using ProductDiscovery.Contracts.Workflow;
 
 namespace ProductDiscovery.Contracts.Models;
 
@@ -48,6 +49,9 @@ public sealed class WorkflowExecution
 
     [JsonPropertyName("updatedAt")]
     public DateTimeOffset UpdatedAt { get; set; }
+
+    [JsonPropertyName("output")]
+    public ChatResponsePayload? Output { get; set; }
 }
 
 public sealed class StageHistoryEntry
